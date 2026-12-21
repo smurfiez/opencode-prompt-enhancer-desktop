@@ -179,13 +179,6 @@ export function cleanEnhancedPrompt(value: string): string {
   return text.trim()
 }
 
-type PendingWrite = {
-  tabId: string
-  draft: string
-  enhanced: string
-  returnTo: string | null
-}
-
 export default plugin.defineWindow((ctx) => {
   const Composer = ctx.GetService("Composer")
   const Server = ctx.GetService("Server")
@@ -196,7 +189,6 @@ export default plugin.defineWindow((ctx) => {
   const options = (ctx.options ?? {}) as EnhancerOptions
 
   let busy = false
-  let pendingWrite: PendingWrite | null = null
 
   function activeTabId(): string | null {
     return Tabs.List().find((tab) => tab.active)?.id ?? null
@@ -243,32 +235,25 @@ export default plugin.defineWindow((ctx) => {
       if (sameTab && sameDraft && Composer.Active()) {
         Composer.SetText(enhanced)
         Composer.Focus()
-      } else if (tabId !== null && !sameTab && Tabs.List().some((tab) => tab.id === tabId)) {
-        // The user moved to another tab. The API only exposes the active
-        // composer, so briefly focus the original tab, write there, and come
-        // back. The listener below performs the write when the tab is active.
-        pendingWrite = { tabId, draft, enhanced, returnTo: currentTab }
-        Tabs.Focus(tabId)
-        Toast.Show({
-          title: "Enhanced prompt written back",
-          description: "The draft was updated in the tab where you started; you stayed here.",
-        })
       } else {
         System.CopyText(enhanced)
+        const canReturn = tabId !== null && Tabs.List().some((tab) => tab.id === tabId)
         Toast.Show({
           title: "Enhanced prompt copied",
-          description:
-            "The composer changed while enhancing, so the result went to the clipboard instead of overwriting your text.",
-          actions: [
-            {
-              label: "Insert here",
-              run: () => {
-                if (!Composer.Active()) return
-                Composer.SetText(enhanced)
-                Composer.Focus()
-              },
-            },
-          ],
+          description: canReturn
+            ? "The composer changed while enhancing, so the result went to the clipboard. Use the action to go back to the tab you enhanced."
+            : "The composer changed while enhancing, so the result went to the clipboard instead of overwriting your text.",
+          duration: 8,
+          actions: canReturn
+            ? [
+                {
+                  label: "Go to original tab",
+                  run: () => {
+                    if (tabId !== null) Tabs.Focus(tabId)
+                  },
+                },
+              ]
+            : undefined,
         })
       }
     } catch (error) {
@@ -278,23 +263,6 @@ export default plugin.defineWindow((ctx) => {
       changed.Fire()
     }
   }
-
-  // Completes a deferred write-back once the original tab is active again.
-  Tabs.Changed.Connect(() => {
-    const pending = pendingWrite
-    if (!pending) return
-    if (!Tabs.List().some((tab) => tab.id === pending.tabId)) {
-      pendingWrite = null
-      return
-    }
-    if (activeTabId() !== pending.tabId) return
-
-    pendingWrite = null
-    if (Composer.Active() && Composer.Text() === pending.draft) {
-      Composer.SetText(pending.enhanced)
-    }
-    if (pending.returnTo) Tabs.Focus(pending.returnTo)
-  })
 
   ctx.AddComposerPill({
     id: "enhance",

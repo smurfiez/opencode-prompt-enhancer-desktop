@@ -39,11 +39,10 @@ capability it requests. That capability is needed because enhancing sends a
 3. The draft is replaced with the enhanced prompt. Edit it, then send.
 
 Nothing is submitted to the session; the enhancement is a stateless model call.
-If you switch tabs while the enhancement runs, the result is written back to
-the tab where you started: the plugin briefly focuses it, updates the draft,
-and returns you to where you were. If that tab is gone or its draft changed
-meanwhile, the result goes to the clipboard instead, with an **Insert here**
-action in the toast.
+If you switch tabs or edit the draft while the enhancement runs, the result is
+copied to the clipboard instead of overwriting the new composer, and a toast
+confirms it. When the original tab is still open, the toast has a
+**Go to original tab** action that navigates back to it.
 
 ## Options
 
