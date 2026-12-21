@@ -1,0 +1,8 @@
+#:schema ./node_modules/@opencode/plugin/gui-experimental/plugin.schema.json
+id = "prompt-enhancer"
+name = "Prompt Enhancer"
+version = "0.1.0"
+contract = "1.22"
+entry = "init.ts"
+description = "Enhance the composer draft into a precise prompt from a pill and a toolbar button in OpenCode Desktop."
+capabilities = ["server-write"]

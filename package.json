@@ -1,0 +1,23 @@
+{
+  "name": "opencode-prompt-enhancer-desktop",
+  "version": "0.1.0",
+  "description": "Enhance the composer draft into a precise prompt from a pill and a toolbar button in OpenCode Desktop.",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "desktop",
+    "prompt",
+    "prompt-engineering"
+  ],
+  "files": [
+    "plugin.toml",
+    "init.ts",
+    "locales"
+  ],
+  "devDependencies": {
+    "@opencode/plugin": "latest",
+    "typescript": "^5.9.3"
+  }
+}
