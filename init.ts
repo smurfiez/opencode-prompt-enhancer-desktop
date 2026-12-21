@@ -179,6 +179,13 @@ export function cleanEnhancedPrompt(value: string): string {
   return text.trim()
 }
 
+type PendingWrite = {
+  tabId: string
+  draft: string
+  enhanced: string
+  returnTo: string | null
+}
+
 export default plugin.defineWindow((ctx) => {
   const Composer = ctx.GetService("Composer")
   const Server = ctx.GetService("Server")
@@ -189,6 +196,7 @@ export default plugin.defineWindow((ctx) => {
   const options = (ctx.options ?? {}) as EnhancerOptions
 
   let busy = false
+  let pendingWrite: PendingWrite | null = null
 
   function activeTabId(): string | null {
     return Tabs.List().find((tab) => tab.active)?.id ?? null
@@ -228,10 +236,23 @@ export default plugin.defineWindow((ctx) => {
       const enhanced = cleanEnhancedPrompt(text)
       if (!enhanced) throw new Error("The model returned an empty prompt.")
 
-      const sameComposer = activeTabId() === tabId && Composer.Text() === draft
-      if (sameComposer && Composer.Active()) {
+      const currentTab = activeTabId()
+      const sameTab = currentTab === tabId
+      const sameDraft = Composer.Text() === draft
+
+      if (sameTab && sameDraft && Composer.Active()) {
         Composer.SetText(enhanced)
         Composer.Focus()
+      } else if (tabId !== null && !sameTab && Tabs.List().some((tab) => tab.id === tabId)) {
+        // The user moved to another tab. The API only exposes the active
+        // composer, so briefly focus the original tab, write there, and come
+        // back. The listener below performs the write when the tab is active.
+        pendingWrite = { tabId, draft, enhanced, returnTo: currentTab }
+        Tabs.Focus(tabId)
+        Toast.Show({
+          title: "Enhanced prompt written back",
+          description: "The draft was updated in the tab where you started; you stayed here.",
+        })
       } else {
         System.CopyText(enhanced)
         Toast.Show({
@@ -257,6 +278,23 @@ export default plugin.defineWindow((ctx) => {
       changed.Fire()
     }
   }
+
+  // Completes a deferred write-back once the original tab is active again.
+  Tabs.Changed.Connect(() => {
+    const pending = pendingWrite
+    if (!pending) return
+    if (!Tabs.List().some((tab) => tab.id === pending.tabId)) {
+      pendingWrite = null
+      return
+    }
+    if (activeTabId() !== pending.tabId) return
+
+    pendingWrite = null
+    if (Composer.Active() && Composer.Text() === pending.draft) {
+      Composer.SetText(pending.enhanced)
+    }
+    if (pending.returnTo) Tabs.Focus(pending.returnTo)
+  })
 
   ctx.AddComposerPill({
     id: "enhance",
