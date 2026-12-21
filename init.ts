@@ -182,11 +182,17 @@ export function cleanEnhancedPrompt(value: string): string {
 export default plugin.defineWindow((ctx) => {
   const Composer = ctx.GetService("Composer")
   const Server = ctx.GetService("Server")
+  const System = ctx.GetService("System")
+  const Tabs = ctx.GetService("Tabs")
   const Toast = ctx.GetService("Toast")
   const changed = ctx.CreateSignal()
   const options = (ctx.options ?? {}) as EnhancerOptions
 
   let busy = false
+
+  function activeTabId(): string | null {
+    return Tabs.List().find((tab) => tab.active)?.id ?? null
+  }
 
   async function enhance(): Promise<void> {
     if (busy) return
@@ -200,6 +206,11 @@ export default plugin.defineWindow((ctx) => {
       Toast.Info("Nothing to enhance", "Write a draft in the composer first.")
       return
     }
+
+    // Remember which composer started the request. The model call is async and
+    // the user may switch tabs or keep typing meanwhile; the result must never
+    // overwrite a different composer's text.
+    const tabId = activeTabId()
 
     busy = true
     changed.Fire()
@@ -217,8 +228,28 @@ export default plugin.defineWindow((ctx) => {
       const enhanced = cleanEnhancedPrompt(text)
       if (!enhanced) throw new Error("The model returned an empty prompt.")
 
-      Composer.SetText(enhanced)
-      Composer.Focus()
+      const sameComposer = activeTabId() === tabId && Composer.Text() === draft
+      if (sameComposer && Composer.Active()) {
+        Composer.SetText(enhanced)
+        Composer.Focus()
+      } else {
+        System.CopyText(enhanced)
+        Toast.Show({
+          title: "Enhanced prompt copied",
+          description:
+            "The composer changed while enhancing, so the result went to the clipboard instead of overwriting your text.",
+          actions: [
+            {
+              label: "Insert here",
+              run: () => {
+                if (!Composer.Active()) return
+                Composer.SetText(enhanced)
+                Composer.Focus()
+              },
+            },
+          ],
+        })
+      }
     } catch (error) {
       Toast.Error("Enhance failed", error instanceof Error ? error.message : String(error))
     } finally {
